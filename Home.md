@@ -6,6 +6,53 @@ https://www.icourse163.org/learn/PKU-1002536002
 class4自制数据集数据文件
 https://gitee.com/jlfff/tf_studynotes_2/releases/v.001
 
+# tensorflow基础语法
+维数|阶|名字|例子
+--|--|--|-----------------------
+0-D|0|标量scalar|s = 1 
+1-D|1|向量vector|v = [1, 2, 3]，shape=(3,)
+2-D|2|矩阵matrix|m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+n-D|n|张量tensor|t = [[[
+
+- 数据类型（常用）：`tf.int32` `tf.float32` `tf.float64` `tf.bool` `tf.string`
+- 创建数据：`tf.constant(张量内容, dtype=tf.float32)` `tf.constant([True, False])` `tf.constant("Hello World")` 
+
+- np convert to tf: 
+    ```
+    a = np.arange(0, 5)
+    b = tf.convert_to_tensor(a, dtype=tf.int64)
+    ```
+- zeros, ones, fill: 
+    ```
+    a = tf.zeros([2, 3]) #全为0的张量，[维度]
+    b = tf.ones(4)       #全为1的张量
+    c = tf.fill([2, 2], 9) #全为9的张量
+    ```
+- 正太分布随机函数：`d = tf.random.normal([2,2], mean=0.5, stddev=1)`维度，均值，标准差
+- 截断式正太分布随机数：`e = tf.random.truncated_normal([2, 2], mean=0.5, stddev=1)`
+- 均匀分布随机函数：`f = tf.random.uniform([2, 2], minval=0, maxval=1)`维度，最小值，最大值
+- 强制转换类型：`x2 = tf.cast(tf.constant([1., 2., 3.], dtype=tf.float64), tf.int32)`数据，数据类型
+- 最大/最小值：`tf.reduce_min(x2)` `tf.reduce_max(x2)`
+- 平均值：`tf.reduce_mean(x, axis=0)#axis可选` axis=0代表每个垂直方向rank
+- 总和：`tf.reduce_sum(x, axis=1)` axis=1代表每个横向row
+- 独热码：
+  将数据由小到大排列，
+    ```
+    labels = tf.constant([1, 0, 2])  # 输入的元素值最小为0，最大为2
+    output = tf.one_hot(labels,
+                        depth=3,
+                        on_value=None, #固定最大值，1的位置
+                        off_value=None, #固定最小值，0的位置
+                        axis=None,
+                        dtype=None,
+                        name=None
+            )
+    print("result of labels1:", output)
+    ```
+
+`x_train.shape(50000, 32, 32, 3)#5w个，32行，32列，三（通道）堆叠数据`
+
+
 # 神经网络的八股
 ## 六步法
 ### import 
@@ -34,7 +81,8 @@ fashion = tf.keras.datasets.fashion_mnist
 x_train, x_test = x_train / 255.0, x_test / 255.0 #归一化
 
 ```
-#### 导入sklearn的数据集：(注意import)`from sklearn import datasets`
+#### 导入sklearn的数据集：
+(注意import)`from sklearn import datasets`
 ```
 x_train = datasets.load_iris().data
 y_train = datasets.load_iris().target
@@ -149,7 +197,7 @@ else:
         dilation_rate=(1, 1),
         groups=1,
         activation=None,
-        use_bias=True,
+        use_bias=True, #使用偏置
         kernel_initializer="glorot_uniform",
         bias_initializer="zeros",
         kernel_regularizer=None,
@@ -189,14 +237,14 @@ model = tf.keras.models.Sequential([
 ```
 #模板
 class MyModel(Model):#表述继承了tensorflow的Model类
-    def __init__(self):
+    def __init__(self, data):
         super(MyModel, self).__init__()
-        self.d1 = Dense(3)
+        self.d1 = Dense(data)
 
     def call(self, x):
         y = self.d1(x)
         return y
-model = MyModel()
+model = MyModel(3) #model传入class类中self，值 3 传入data
 ```
 ```
 #5P27
@@ -279,8 +327,48 @@ file.close()
 ```
 ### model.summary
 
+# 经典卷积神经网络
 
+## ResNet18  5P46
+特征图对应元素相加（矩阵叠加）
+图中共有 4 个 block_list，一共 8 个 ResNet18 块，每一个 ResNet18 块有两层卷积，一共 18 层网络。
+![](https://raw.githubusercontent.com/miranda0111/tf2_notes_peikinguniversity/master/assets/ResNet18_0.png)
+```
+class ResNet18(Model):
+                    #block_list 值由 model = ResNet18([2, 2, 2, 2])传入
+    def __init__(self, block_list, initial_filters=64):  # block_list表示每个block有几个卷积层
+        super(ResNet18, self).__init__()
+        self.num_blocks = len(block_list)  # 共有几个block
+        self.block_list = block_list
+        self.out_filters = initial_filters
+        self.c1 = Conv2D(self.out_filters, (3, 3), strides=1, padding='same', use_bias=False)
+        self.b1 = BatchNormalization()
+        self.a1 = Activation('relu')
+ 「———  self.blocks = tf.keras.models.Sequential()
+ ｜      # 构建ResNet网络结构
+ ｜      for block_id in range(len(block_list)):  # 第几个resnet block
+ ｜          for layer_id in range(block_list[block_id]):  # 第几个卷积层
+ ｜
+ ｜              if block_id != 0 and layer_id == 0:  # 对除第一个block以外的每个block的输入进行下采样
+ ｜                  block = ResnetBlock(self.out_filters, strides=2, residual_path=True)
+ ｜              else:
+ ｜                 block = ResnetBlock(self.out_filters, residual_path=False)
+  ﹂------------ self.blocks.add(block)  # 将构建好的block加入resnet
+            self.out_filters *= 2  # 下一个block的卷积核数是上一个block的2倍
+        self.p1 = tf.keras.layers.GlobalAveragePooling2D()
+        self.f1 = tf.keras.layers.Dense(10, activation='softmax', kernel_regularizer=tf.keras.regularizers.l2())
 
+    def call(self, inputs):
+        x = self.c1(inputs)
+        x = self.b1(x)
+        x = self.a1(x)
+        x = self.blocks(x)
+        x = self.p1(x)
+        y = self.f1(x)
+        return y
+
+model = ResNet18([2, 2, 2, 2])
+```
 
 
 # 函数
